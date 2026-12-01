@@ -77,7 +77,7 @@ flowchart LR
 | 1. Lint | `lint` | `—` | `push` / `pull_request` on `main` | `contents: read` |
 | 2. Test | `test` | `[lint]` | `push` / `pull_request` on `main` | `contents: read` |
 | 3. Build | `build` | `[test]` | `push` / `pull_request` on `main` | `contents: read` |
-| 4. Publish | `publish` | `[test, build]` | `push` to `refs/heads/main` only | `contents: read`, `packages: write` |
+| 4. Publish | `publish` | `[test, build]` | `push` to `main` or `v*.*.*` tag | `contents: read`, `packages: write` |
 | 5. Notify | `notify_failure` | `[lint, test, build, publish]` | `if: failure()` | `contents: read`, `issues: write` |
 
 - Pull requests validate Stages 1–3 (`lint`, `test`, `build`) without publishing images.
@@ -88,9 +88,10 @@ flowchart LR
 ## Published Container Package (`ghcr.io`)
 
 - **Registry Package URL:** [https://github.com/Bharani016/flask-cicd-ghcr/pkgs/container/flask-cicd-ghcr](https://github.com/Bharani016/flask-cicd-ghcr/pkgs/container/flask-cicd-ghcr)
-- **Tags Published on `main`:**
-  - `ghcr.io/bharani016/flask-cicd-ghcr:latest` — latest passing `main` build
+- **Tags Published Automatically:**
+  - `ghcr.io/bharani016/flask-cicd-ghcr:latest` — latest passing `main` or release build
   - `ghcr.io/bharani016/flask-cicd-ghcr:sha-<short>` — immutable commit-pinned tag (e.g., `sha-8c88f21`)
+  - `ghcr.io/bharani016/flask-cicd-ghcr:<major>.<minor>.<patch>` & `:<major>.<minor>` — semantic version tags emitted when pushing a `v*.*.*` Git tag (e.g., `v1.0.0` → `1.0.0`, `1.0`)
 
 ### Pull and Run the Published Image
 
@@ -249,6 +250,7 @@ Every change followed a single-purpose branch, pull request, merge to `main`, an
 | `#4` | `ci/failure-notifications` | Container HTTP smoke test, deployment summary, `notify_failure` job |
 | `#5` | `docs/readme-evidence` | Architectural diagram, secrets/rollback guide, screenshots, run logs |
 | `#6` | `docs/fix-readme-links` | Absolute raw GitHub image URLs and Mermaid rendering fix |
+| `#7` | `ci/semver-tagging` | Semantic version (`v*.*.*`) tag trigger and GHCR SemVer tagging |
 
 ---
 
