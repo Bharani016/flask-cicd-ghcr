@@ -81,7 +81,22 @@ jobs:
 
       - name: Smoke test the image
         run: |
-          docker run --rm flask-cicd-ghcr:ci id -u
+          uid=$(docker run --rm flask-cicd-ghcr:ci id -u)
+          echo "Container UID: $uid"
+          test "$uid" != "0"
+
+          trap 'docker rm -f smoke-test >/dev/null 2>&1 || true' EXIT
+          docker run -d --name smoke-test -p 8000:8000 flask-cicd-ghcr:ci
+          for i in $(seq 1 15); do
+            if curl -fsS http://127.0.0.1:8000/ ; then
+              echo ""
+              echo "Smoke test passed!"
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs smoke-test
+          exit 1
 
   publish:
     name: publish
