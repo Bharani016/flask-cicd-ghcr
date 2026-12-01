@@ -58,16 +58,16 @@ An automated end-to-end CI/CD pipeline for a containerized Python Flask applicat
 
 ```mermaid
 flowchart LR
-    trigger["Push / PR to main"] --> lint["1. lint (flake8 + black)"]
-    lint -->|"needs: [lint]"| test["2. test (Python 3.10, 3.11, 3.12)"]
-    test -->|"needs: [test]"| build["3. build (Docker Buildx + Smoke Test)"]
-    build -->|"needs: [test, build] & main push"| publish["4. publish (Push to ghcr.io)"]
+    trigger["Push or PR to main"] --> lint["1. lint - flake8 and black"]
+    lint -->|"needs lint"| test["2. test - Python 3.10, 3.11, 3.12"]
+    test -->|"needs test"| build["3. build - Docker Buildx and Smoke Test"]
+    build -->|"needs test and build on main"| publish["4. publish - Push to ghcr.io"]
     publish --> ghcr["ghcr.io/bharani016/flask-cicd-ghcr"]
 
-    lint -.->|"if: failure()"| notify["notify-failure (Summary + Issue + Webhook)"]
-    test -.->|"if: failure()"| notify
-    build -.->|"if: failure()"| notify
-    publish -.->|"if: failure()"| notify
+    lint -.->|"on failure"| notify["notify-failure - Summary, Issue, Webhook"]
+    test -.->|"on failure"| notify
+    build -.->|"on failure"| notify
+    publish -.->|"on failure"| notify
 ```
 
 ### Stage Dependency & Permission Matrix
@@ -175,19 +175,19 @@ Because every `main` deployment publishes an immutable commit-tagged image (`sha
 
 ### 1. End-to-End Pipeline Graph (`main` Run `#46690036518`)
 
-![GitHub Actions passing pipeline graph](assets/01-pipeline-graph.png)
+![GitHub Actions passing pipeline graph](https://raw.githubusercontent.com/Bharani016/flask-cicd-ghcr/main/assets/01-pipeline-graph.png)
 
 ### 2. Published GitHub Container Registry Package
 
-![Published GHCR package with latest and sha tags](assets/02-ghcr-package.png)
+![Published GHCR package with latest and sha tags](https://raw.githubusercontent.com/Bharani016/flask-cicd-ghcr/main/assets/02-ghcr-package.png)
 
 ### 3. CI/CD Job Summary & Sanitized Logs
 
-![GitHub Actions run breakdown and sanitized stage logs](assets/03-ci-run-logs.png)
+![GitHub Actions run breakdown and sanitized stage logs](https://raw.githubusercontent.com/Bharani016/flask-cicd-ghcr/main/assets/03-ci-run-logs.png)
 
 ### 4. Local Pull, Non-Root UID & HTTP Smoke Verification
 
-![Local docker pull, appuser UID 1000, and HTTP 200 verification](assets/04-ghcr-pull-verify.png)
+![Local docker pull, appuser UID 1000, and HTTP 200 verification](https://raw.githubusercontent.com/Bharani016/flask-cicd-ghcr/main/assets/04-ghcr-pull-verify.png)
 
 ---
 
@@ -248,6 +248,7 @@ Every change followed a single-purpose branch, pull request, merge to `main`, an
 | `#3` | `ci/publish-ghcr` | Automated GHCR container publishing on `main` |
 | `#4` | `ci/failure-notifications` | Container HTTP smoke test, deployment summary, `notify_failure` job |
 | `#5` | `docs/readme-evidence` | Architectural diagram, secrets/rollback guide, screenshots, run logs |
+| `#6` | `docs/fix-readme-links` | Absolute raw GitHub image URLs and Mermaid rendering fix |
 
 ---
 
