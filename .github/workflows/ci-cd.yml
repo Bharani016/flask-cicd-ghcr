@@ -133,6 +133,7 @@ jobs:
             type=sha,prefix=sha-,format=short
 
       - name: Build and push image
+        id: push
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -141,3 +142,94 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Write deployment summary
+        env:
+          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
+          IMAGE_DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          {
+            echo "## GHCR Deployment Summary"
+            echo ""
+            echo "- **Digest:** \`${IMAGE_DIGEST}\`"
+            echo "- **Published Tags:**"
+            printf '%s\n' "$IMAGE_TAGS" | sed 's/^/  - `/' | sed 's/$/`/'
+            echo ""
+            echo "### Rollback Command"
+            echo "\`\`\`bash"
+            echo "docker pull ghcr.io/${GITHUB_REPOSITORY,,}:sha-<previous-short-sha>"
+            echo "\`\`\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  notify_failure:
+    name: notify-failure
+    needs: [lint, test, build, publish]
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Write failure and rollback summary
+        run: |
+          {
+            echo "## CI/CD Pipeline Failure"
+            echo ""
+            echo "- **Repository:** ${{ github.repository }}"
+            echo "- **Branch / Ref:** ${{ github.ref_name }}"
+            echo "- **Commit:** \`${{ github.sha }}\`"
+            echo "- **Actor:** ${{ github.actor }}"
+            echo "- **Run URL:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo ""
+            echo "### Stage Results"
+            echo "- \`lint\`: ${{ needs.lint.result }}"
+            echo "- \`test\`: ${{ needs.test.result }}"
+            echo "- \`build\`: ${{ needs.build.result }}"
+            echo "- \`publish\`: ${{ needs.publish.result }}"
+            echo ""
+            echo "### Rollback Guidance"
+            echo "If a regression reached \`main\`, revert the commit or deploy the previous immutable SHA tag:"
+            echo "\`\`\`bash"
+            echo "docker pull ghcr.io/${GITHUB_REPOSITORY,,}:sha-<previous-short-sha>"
+            echo "\`\`\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open failure alert issue on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const shortSha = context.sha.slice(0, 7);
+            const imageRepo = `${context.repo.owner}/${context.repo.repo}`.toLowerCase();
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `CI/CD failure on main (${shortSha})`,
+              body: [
+                `Automated failure alert for workflow run [#${context.runNumber}](${runUrl}).`,
+                '',
+                `- **Commit:** \`${context.sha}\``,
+                `- **Actor:** @${context.actor}`,
+                `- **lint:** ${{ needs.lint.result }}`,
+                `- **test:** ${{ needs.test.result }}`,
+                `- **build:** ${{ needs.build.result }}`,
+                `- **publish:** ${{ needs.publish.result }}`,
+                '',
+                '### Rollback Considerations',
+                '1. Identify the last known-good commit short SHA (`<prev-sha>`).',
+                `2. Pull the immutable GHCR image \`ghcr.io/${imageRepo}:sha-<prev-sha>\` or revert the offending commit on \`main\`.`,
+              ].join('\n')
+            });
+
+      - name: Send optional webhook notification
+        env:
+          WEBHOOK_URL: ${{ secrets.NOTIFY_WEBHOOK_URL }}
+        run: |
+          if [ -n "$WEBHOOK_URL" ]; then
+            curl -fsS -X POST -H "Content-Type: application/json" \
+              -d "{\"text\":\"CI/CD failed for ${{ github.repository }} (${{ github.ref_name }} @ ${{ github.sha }}): ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}" \
+              "$WEBHOOK_URL"
+          else
+            echo "NOTIFY_WEBHOOK_URL secret not configured; skipping webhook notification."
+          fi
